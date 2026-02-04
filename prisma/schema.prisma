@@ -1,0 +1,603 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  VENDOR
+  SUPERADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CARD
+  PAYPAL
+  STRIPE
+  VODAFONE_CASH
+  ORANGE_MONEY
+  COD
+}
+
+enum ReadingStatus {
+  WANT_TO_READ
+  READING
+  READ
+}
+
+model User {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  email         String    @unique
+  password      String
+  name          String?
+  avatar        String?
+  role          UserRole  @default(USER)
+  emailVerified Boolean   @default(false)
+  emailToken    String?
+  resetToken    String?
+  resetExpires  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  addresses      Address[]
+  orders         Order[]
+  cart           CartItem[]
+  wishlist       WishlistItem[]
+  reviews        Review[]
+  readingHistory ReadingHistory[]
+  shelves        Shelf[]
+  points         PointsTransaction[]
+  notifications  Notification[]
+  tickets        Ticket[]
+  following      Follow[]            @relation("Follower")
+  followers      Follow[]            @relation("Following")
+  activity       Activity[]
+  bookClubs      BookClubMember[]
+  achievements   UserAchievement[]
+  vendorBooks    Book[]
+  readHistory    ReadHistory[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Category {
+  id          String     @id @default(auto()) @map("_id") @db.ObjectId
+  name        String     @unique
+  slug        String     @unique
+  description String?
+  image       String?
+  parentId    String?    @db.ObjectId
+  parent      Category?  @relation("CategoryParent", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  children    Category[] @relation("CategoryParent")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  books Book[]
+
+  @@map("categories")
+}
+
+model Book {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  title            String
+  slug             String   @unique
+  author           String
+  isbn             String?  @unique
+  description      String
+  shortDescription String?
+  coverImage       String
+  images           String[]
+  pdfUrl           String?
+  epubUrl          String?
+  price            Float
+  discountPrice    Float?
+  stock            Int      @default(0)
+  sold             Int      @default(0)
+  views            Int      @default(0)
+  rating           Float    @default(0)
+  ratingCount      Int      @default(0)
+  publishYear      Int?
+  edition          String?
+  language         String   @default("en")
+  pages            Int?
+  publisher        String?
+  tags             String[]
+  featured         Boolean  @default(false)
+  bestseller       Boolean  @default(false)
+  trending         Boolean  @default(false)
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  categoryId     String         @db.ObjectId
+  category       Category       @relation(fields: [categoryId], references: [id], onUpdate: NoAction)
+  vendorId       String?        @db.ObjectId
+  vendor         User?          @relation(fields: [vendorId], references: [id])
+  orderItems     OrderItem[]
+  cartItems      CartItem[]
+  wishlistItems  WishlistItem[]
+  reviews        Review[]
+  readingHistory ReadHistory[]
+  shelves        ShelfItem[]
+  highlights     Highlight[]
+  notes          Note[]
+
+  @@index([categoryId])
+  @@index([vendorId])
+  @@index([bestseller])
+  @@index([trending])
+  @@index([active])
+  @@index([title])
+  @@index([author])
+  @@map("books")
+}
+
+model Address {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId       String   @db.ObjectId
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName     String
+  phone        String
+  addressLine1 String
+  addressLine2 String?
+  city         String
+  state        String?
+  postalCode   String
+  country      String
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model Order {
+  id             String        @id @default(auto()) @map("_id") @db.ObjectId
+  orderNumber    String        @unique
+  userId         String        @db.ObjectId
+  user           User          @relation(fields: [userId], references: [id])
+  addressId      String        @db.ObjectId
+  address        Address       @relation(fields: [addressId], references: [id])
+  status         OrderStatus   @default(PENDING)
+  paymentStatus  PaymentStatus @default(PENDING)
+  paymentMethod  PaymentMethod
+  subtotal       Float
+  tax            Float         @default(0)
+  shipping       Float         @default(0)
+  discount       Float         @default(0)
+  total          Float
+  pointsUsed     Int           @default(0)
+  pointsEarned   Int           @default(0)
+  couponId       String?       @db.ObjectId
+  coupon         Coupon?       @relation(fields: [couponId], references: [id])
+  trackingNumber String?
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  items        OrderItem[]
+  transactions PaymentTransaction[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  orderId   String   @db.ObjectId
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  bookId    String   @db.ObjectId
+  book      Book     @relation(fields: [bookId], references: [id], onUpdate: NoAction)
+  quantity  Int
+  price     Float
+  subtotal  Float
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@index([bookId])
+  @@map("orderItems")
+}
+
+model CartItem {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String   @db.ObjectId
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, bookId])
+  @@index([userId])
+  @@map("cartItems")
+}
+
+model WishlistItem {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String   @db.ObjectId
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, bookId])
+  @@index([userId])
+  @@map("wishlistItems")
+}
+
+model Review {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String   @db.ObjectId
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  rating    Int // 1-5
+  title     String?
+  comment   String
+  helpful   Int      @default(0)
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, bookId])
+  @@index([bookId])
+  @@index([userId])
+  @@map("reviews")
+}
+
+model Coupon {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  code        String   @unique
+  type        String // PERCENTAGE or FIXED
+  value       Float
+  minPurchase Float?
+  maxDiscount Float?
+  usageLimit  Int?
+  usedCount   Int      @default(0)
+  validFrom   DateTime
+  validUntil  DateTime
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([active])
+  @@map("coupons")
+}
+
+model PointsTransaction {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String // EARNED, REDEEMED, ADJUSTED
+  amount      Int
+  description String?
+  orderId     String?  @db.ObjectId
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("pointsTransactions")
+}
+
+model Notification {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String // ORDER, SYSTEM, PROMOTION
+  read      Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([read])
+  @@map("notifications")
+}
+
+model Ticket {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderId    String?  @db.ObjectId
+  subject    String
+  message    String
+  status     String   @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED, CLOSED
+  priority   String   @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  assignedTo String?  @db.ObjectId
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  replies TicketReply[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("tickets")
+}
+
+model TicketReply {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ticketId  String   @db.ObjectId
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId    String   @db.ObjectId
+  message   String
+  isAdmin   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+  @@map("ticketReplies")
+}
+
+model ReadHistory {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId     String   @db.ObjectId
+  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  lastPage   Int      @default(0)
+  progress   Float    @default(0) // 0-100
+  completed  Boolean  @default(false)
+  lastReadAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, bookId])
+  @@index([userId])
+  @@map("readHistory")
+}
+
+model ReadingHistory {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String        @db.ObjectId
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String        @db.ObjectId
+  status    ReadingStatus
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@unique([userId, bookId])
+  @@index([userId])
+  @@map("readingHistory")
+}
+
+model Shelf {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items ShelfItem[]
+
+  @@index([userId])
+  @@map("shelves")
+}
+
+model ShelfItem {
+  id      String   @id @default(auto()) @map("_id") @db.ObjectId
+  shelfId String   @db.ObjectId
+  shelf   Shelf    @relation(fields: [shelfId], references: [id], onDelete: Cascade)
+  bookId  String   @db.ObjectId
+  book    Book     @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  addedAt DateTime @default(now())
+
+  @@unique([shelfId, bookId])
+  @@index([shelfId])
+  @@map("shelfItems")
+}
+
+model Highlight {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  bookId    String   @db.ObjectId
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  text      String
+  page      Int?
+  location  String?
+  color     String   @default("#FFEB3B")
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, bookId])
+  @@map("highlights")
+}
+
+model Note {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  bookId    String   @db.ObjectId
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  page      Int?
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, bookId])
+  @@map("notes")
+}
+
+model Follow {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  followerId  String   @db.ObjectId
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String   @db.ObjectId
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model BookClub {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  description String?
+  image       String?
+  createdBy   String   @db.ObjectId
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     BookClubMember[]
+  discussions BookClubDiscussion[]
+
+  @@index([createdBy])
+  @@map("bookClubs")
+}
+
+model BookClubMember {
+  id       String   @id @default(auto()) @map("_id") @db.ObjectId
+  clubId   String   @db.ObjectId
+  club     BookClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  userId   String   @db.ObjectId
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     String   @default("MEMBER") // MEMBER, MODERATOR, ADMIN
+  joinedAt DateTime @default(now())
+
+  @@unique([clubId, userId])
+  @@index([clubId])
+  @@index([userId])
+  @@map("bookClubMembers")
+}
+
+model BookClubDiscussion {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  clubId    String   @db.ObjectId
+  club      BookClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  userId    String   @db.ObjectId
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  replies BookClubReply[]
+
+  @@index([clubId])
+  @@map("bookClubDiscussions")
+}
+
+model BookClubReply {
+  id           String             @id @default(auto()) @map("_id") @db.ObjectId
+  discussionId String             @db.ObjectId
+  discussion   BookClubDiscussion @relation(fields: [discussionId], references: [id], onDelete: Cascade)
+  userId       String             @db.ObjectId
+  content      String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([discussionId])
+  @@map("bookClubReplies")
+}
+
+model Activity {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       String // REVIEW, SHELF_ADD, FOLLOW, etc.
+  targetId   String?  @db.ObjectId
+  targetType String? // BOOK, USER, etc.
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("activities")
+}
+
+model Achievement {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String   @unique
+  description String
+  icon        String?
+  points      Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  users UserAchievement[]
+
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id            String      @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String      @db.ObjectId
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String      @db.ObjectId
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  earnedAt      DateTime    @default(now())
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+  @@map("userAchievements")
+}
+
+model PaymentTransaction {
+  id            String        @id @default(auto()) @map("_id") @db.ObjectId
+  orderId       String        @db.ObjectId
+  order         Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  transactionId String?       @unique
+  amount        Float
+  currency      String        @default("USD")
+  status        PaymentStatus
+  method        PaymentMethod
+  metadata      Json?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([orderId])
+  @@map("paymentTransactions")
+}
+
+model Log {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  level     String // INFO, WARN, ERROR
+  message   String
+  userId    String?  @db.ObjectId
+  action    String?
+  metadata  Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([level])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("logs")
+}
